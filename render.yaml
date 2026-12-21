@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: whatsapp-bot-nutricao
+    env: node
+    plan: free
+    region: oregon
+    buildCommand: npm install
+    startCommand: node bot.js
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: HUMAN_OPERATOR_NUMBER
+        value: 5562900000000@s.whatsapp.net
+      - key: DISPLAY_NUMBER
+        value: "+55 62 99976-5530"
