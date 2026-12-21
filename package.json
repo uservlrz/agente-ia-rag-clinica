@@ -1,0 +1,32 @@
+{
+  "name": "whatsapp-bot-nutricao",
+  "version": "1.0.0",
+  "description": "Bot WhatsApp para Instituto Paulo Godoi",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js",
+    "dev": "node bot.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.6.0",
+    "pino": "^8.17.2",
+    "@hapi/boom": "^10.0.1",
+    "qrcode-terminal": "^0.12.0",
+    "fs-extra": "^11.2.0",
+    "openai": "^4.26.0",
+    "string-similarity": "^4.0.4",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "whatsapp",
+    "bot",
+    "nutrição",
+    "baileys"
+  ],
+  "author": "Instituto Paulo Godoi",
+  "license": "MIT"
+}
