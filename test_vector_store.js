@@ -1,6 +1,3 @@
-// 🧪 TESTE RÁPIDO DO VECTOR STORE
-// Execute: node test_vector_store.js
-
 const VectorStore = require("./vector_store");
 const fs = require("fs-extra");
 const dotenv = require("dotenv");
@@ -11,66 +8,52 @@ const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const FAQ_FILE_PATH = "faq_nutricao.json";
 
 async function testVectorStore() {
-    console.log("🧪 INICIANDO TESTE DO VECTOR STORE\n");
+    console.log("Iniciando teste do Vector Store\n");
 
-    // 1. Criar instância
-    console.log("1️⃣ Criando instância do Vector Store...");
     const vectorStore = new VectorStore(OPENAI_API_KEY, {
         embeddingsFile: "faq_embeddings_test.json",
         model: "text-embedding-3-small",
-        shouldLog: (level) => true
+        shouldLog: () => true
     });
-    console.log("✅ Instância criada\n");
 
-    // 2. Carregar FAQ
-    console.log("2️⃣ Carregando FAQ...");
     let faqData = [];
     try {
         const faqContentRaw = await fs.readFile(FAQ_FILE_PATH, "utf8");
         faqData = JSON.parse(faqContentRaw);
-        console.log(`✅ FAQ carregado: ${faqData.length} itens\n`);
+        console.log(`FAQ carregado: ${faqData.length} itens\n`);
     } catch (error) {
-        console.error("❌ Erro ao carregar FAQ:", error.message);
-        console.log("\n⚠️ Criando FAQ de teste...");
+        console.warn(`FAQ nao encontrado (${error.message}). Usando base de exemplo...`);
         faqData = [
             {
-                pergunta: "Como posso emagrecer de forma saudável?",
-                resposta: "Para emagrecer de forma saudável, é importante combinar alimentação balanceada com exercícios físicos regulares."
+                pergunta: "Como posso emagrecer de forma saudavel?",
+                resposta: "Para emagrecer de forma saudavel, e importante combinar alimentacao balanceada com exercicios fisicos regulares."
             },
             {
-                pergunta: "Qual a diferença entre nutricionista e nutrólogo?",
-                resposta: "O nutricionista é formado em Nutrição e cuida da alimentação. O nutrólogo é médico especializado em nutrição."
+                pergunta: "Qual a diferenca entre nutricionista e nutrologo?",
+                resposta: "O nutricionista e formado em Nutricao e cuida da alimentacao. O nutrologo e medico especializado em nutricao."
             },
             {
                 pergunta: "Quanto custa a consulta?",
-                resposta: "Os valores variam conforme o tipo de consulta. Entre em contato para mais informações."
+                resposta: "Os valores variam conforme o tipo de consulta. Entre em contato para mais informacoes."
             }
         ];
-        console.log(`✅ FAQ de teste criado: ${faqData.length} itens\n`);
     }
 
-    // 3. Construir vector store
-    console.log("3️⃣ Construindo Vector Store (gerando embeddings)...");
     const buildSuccess = await vectorStore.buildFromFAQ(faqData);
-    if (buildSuccess) {
-        console.log("✅ Vector Store construído com sucesso!\n");
-    } else {
-        console.error("❌ Falha ao construir Vector Store\n");
+    if (!buildSuccess) {
+        console.error("Falha ao construir Vector Store");
         return;
     }
 
-    // 4. Testar buscas
-    console.log("4️⃣ Testando buscas...\n");
-
     const testQueries = [
         "quero perder peso",
-        "diferença entre nutri e médico",
+        "diferenca entre nutri e medico",
         "valor da consulta",
-        "posso comer banana?" // Não deve achar nada
+        "posso comer banana?"
     ];
 
     for (const query of testQueries) {
-        console.log(`🔍 Buscando: "${query}"`);
+        console.log(`Buscando: "${query}"`);
         const startTime = Date.now();
 
         try {
@@ -78,45 +61,32 @@ async function testVectorStore() {
             const searchTime = Date.now() - startTime;
 
             if (results && results.length > 0) {
-                console.log(`✅ ${results.length} resultados em ${searchTime}ms:`);
+                console.log(`${results.length} resultados em ${searchTime}ms:`);
                 results.forEach((r, i) => {
-                    console.log(`   ${i + 1}. [${(r.similarity * 100).toFixed(1)}%] ${r.pergunta.substring(0, 60)}...`);
+                    console.log(`  ${i + 1}. [${(r.similarity * 100).toFixed(1)}%] ${r.pergunta.substring(0, 60)}...`);
                 });
             } else {
-                console.log(`⚠️ Nenhum resultado encontrado (em ${searchTime}ms)`);
+                console.log(`Nenhum resultado encontrado (${searchTime}ms)`);
             }
         } catch (error) {
-            console.error(`❌ Erro na busca:`, error.message);
+            console.error("Erro na busca:", error.message);
         }
         console.log("");
     }
 
-    // 5. Mostrar estatísticas
-    console.log("5️⃣ Estatísticas do Vector Store:\n");
     const stats = vectorStore.getMetrics();
-    console.log(JSON.stringify(stats, null, 2));
-    console.log("");
+    console.log("Metricas:\n", JSON.stringify(stats, null, 2), "\n");
 
-    // 6. Limpar arquivo de teste
-    console.log("6️⃣ Limpando arquivos de teste...");
     try {
         await fs.remove("faq_embeddings_test.json");
-        console.log("✅ Arquivo de teste removido\n");
     } catch (error) {
-        console.log("⚠️ Não foi possível remover arquivo de teste\n");
+        console.warn("Nao foi possivel remover arquivo temporario de teste");
     }
 
-    console.log("🎉 TESTE CONCLUÍDO COM SUCESSO!");
-    console.log("\n📊 Resumo:");
-    console.log(`   • Embeddings gerados: ${stats.totalEmbeddings}`);
-    console.log(`   • Buscas realizadas: ${stats.totalSearches}`);
-    console.log(`   • Taxa de sucesso: ${stats.successRate}`);
-    console.log(`   • Tempo médio: ${stats.avgSearchTime}`);
-    console.log(`   • Economia total: ${stats.totalCostSaved}`);
+    console.log("Teste concluido.");
 }
 
-// Executar teste
 testVectorStore().catch(error => {
-    console.error("❌ ERRO NO TESTE:", error);
+    console.error("Erro no teste:", error);
     process.exit(1);
 });

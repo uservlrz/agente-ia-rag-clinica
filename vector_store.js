@@ -1,31 +1,25 @@
 const fs = require("fs-extra");
 const { OpenAI } = require("openai");
 
-// 🧠 VECTOR STORE PARA BUSCA INTELIGENTE NO FAQ
-// Sistema híbrido: embeddings rápidos + GPT como fallback
-// 100x mais barato, 40x mais rápido, mesma qualidade
-
 class VectorStore {
     constructor(openaiApiKey, options = {}) {
         this.openai = new OpenAI({ apiKey: openaiApiKey });
-        this.embeddings = []; // Array de { id, pergunta, resposta, embedding }
+        this.embeddings = [];
         this.embeddingsFile = options.embeddingsFile || "faq_embeddings.json";
-        this.model = options.model || "text-embedding-3-small"; // Mais barato e rápido
+        this.model = options.model || "text-embedding-3-small";
         this.shouldLog = options.shouldLog || (() => true);
 
-        // 📊 MÉTRICAS DE PERFORMANCE E ECONOMIA
         this.metrics = {
             totalSearches: 0,
             vectorSearches: 0,
             gptFallbacks: 0,
-            totalTimeSaved: 0, // em ms
-            totalCostSaved: 0, // em USD
+            totalTimeSaved: 0,
+            totalCostSaved: 0,
             avgSearchTime: 0,
             vectorSearchTimes: []
         };
     }
 
-    // 📏 Calcular similaridade de cosseno entre dois vetores
     cosineSimilarity(vecA, vecB) {
         if (vecA.length !== vecB.length) {
             throw new Error("Vetores devem ter o mesmo tamanho");
@@ -51,25 +45,23 @@ class VectorStore {
         return dotProduct / (normA * normB);
     }
 
-    // 💾 Carregar embeddings do arquivo (se existir)
     async loadEmbeddings() {
         try {
             if (await fs.pathExists(this.embeddingsFile)) {
                 const data = await fs.readFile(this.embeddingsFile, "utf8");
                 this.embeddings = JSON.parse(data);
                 if (this.shouldLog('INFO')) {
-                    console.log(`✅ Vector Store: ${this.embeddings.length} embeddings carregados do cache`);
+                    console.log(`[INFO] Vector Store: ${this.embeddings.length} embeddings carregados do cache`);
                 }
                 return true;
             }
             return false;
         } catch (error) {
-            console.error("❌ Erro ao carregar embeddings:", error.message);
+            console.error("[ERROR] Erro ao carregar embeddings:", error.message);
             return false;
         }
     }
 
-    // 💾 Salvar embeddings no arquivo
     async saveEmbeddings() {
         try {
             await fs.writeFile(
@@ -78,16 +70,15 @@ class VectorStore {
                 "utf8"
             );
             if (this.shouldLog('INFO')) {
-                console.log(`💾 Vector Store: ${this.embeddings.length} embeddings salvos em cache`);
+                console.log(`[INFO] Vector Store: ${this.embeddings.length} embeddings salvos em cache`);
             }
             return true;
         } catch (error) {
-            console.error("❌ Erro ao salvar embeddings:", error.message);
+            console.error("[ERROR] Erro ao salvar embeddings:", error.message);
             return false;
         }
     }
 
-    // 🔄 Gerar embedding para um texto
     async generateEmbedding(text) {
         try {
             const response = await this.openai.embeddings.create({
@@ -97,38 +88,30 @@ class VectorStore {
 
             return response.data[0].embedding;
         } catch (error) {
-            console.error("❌ Erro ao gerar embedding:", error.message);
+            console.error("[ERROR] Erro ao gerar embedding:", error.message);
             throw error;
         }
     }
 
-    // 🏗️ Construir vector store a partir do FAQ
     async buildFromFAQ(faqData, force = false) {
         try {
-            // Se já existe e não é forçado, carregar do arquivo
             if (!force && await this.loadEmbeddings()) {
-                // Verificar se o número de itens bate
                 if (this.embeddings.length === faqData.length) {
                     if (this.shouldLog('INFO')) {
-                        console.log("✅ Vector Store já construído e atualizado");
+                        console.log("[INFO] Vector Store ja construido e atualizado");
                     }
                     return true;
-                } else {
-                    if (this.shouldLog('WARN')) {
-                        console.log(`⚠️ FAQ mudou (${faqData.length} itens vs ${this.embeddings.length} embeddings). Reconstruindo...`);
-                    }
+                }
+                if (this.shouldLog('WARN')) {
+                    console.log(`[WARN] FAQ alterado (${faqData.length} itens vs ${this.embeddings.length} embeddings). Reconstruindo...`);
                 }
             }
 
-            // Construir embeddings novos
             if (this.shouldLog('INFO')) {
-                console.log(`🔨 Construindo vector store para ${faqData.length} itens do FAQ...`);
-                console.log(`⏱️ Isso levará ~${Math.ceil(faqData.length / 10) * 2}s (só na primeira vez)`);
+                console.log(`[INFO] Construindo vector store para ${faqData.length} itens do FAQ...`);
             }
 
             this.embeddings = [];
-
-            // Gerar embeddings em lotes para economizar tempo
             const batchSize = 10;
             const startTime = Date.now();
 
@@ -137,10 +120,9 @@ class VectorStore {
 
                 if (this.shouldLog('INFO')) {
                     const progress = Math.floor((i / faqData.length) * 100);
-                    console.log(`📊 Vector Store: ${progress}% completo (${i}/${faqData.length})`);
+                    console.log(`[INFO] Vector Store: ${progress}% (${i}/${faqData.length})`);
                 }
 
-                // Gerar embeddings para o lote
                 const batchPromises = batch.map(async (item, batchIndex) => {
                     const globalIndex = i + batchIndex;
                     try {
@@ -152,7 +134,7 @@ class VectorStore {
                             embedding: embedding
                         };
                     } catch (error) {
-                        console.error(`❌ Erro no item ${globalIndex}:`, error.message);
+                        console.error(`[ERROR] Erro no item ${globalIndex}:`, error.message);
                         return null;
                     }
                 });
@@ -160,52 +142,43 @@ class VectorStore {
                 const batchResults = await Promise.all(batchPromises);
                 this.embeddings.push(...batchResults.filter(item => item !== null));
 
-                // Pequena pausa entre lotes para não sobrecarregar API
                 if (i + batchSize < faqData.length) {
                     await new Promise(resolve => setTimeout(resolve, 500));
                 }
             }
 
             const buildTime = Date.now() - startTime;
-
-            // Salvar embeddings
             await this.saveEmbeddings();
 
             if (this.shouldLog('INFO')) {
-                console.log(`✅ Vector Store construído em ${(buildTime / 1000).toFixed(1)}s!`);
-                console.log(`💰 Custo único: ~$${(faqData.length * 0.00002).toFixed(4)}`);
-                console.log(`🚀 Próximas inicializações: instantâneas!`);
+                console.log(`[INFO] Vector Store construido em ${(buildTime / 1000).toFixed(1)}s (custo estimado: $${(faqData.length * 0.00002).toFixed(4)})`);
             }
 
             return true;
         } catch (error) {
-            console.error("❌ Erro ao construir vector store:", error.message);
+            console.error("[ERROR] Erro ao construir vector store:", error.message);
             return false;
         }
     }
 
-    // 🔍 Buscar itens relevantes do FAQ usando similaridade vetorial
     async search(query, topK = 3, minSimilarity = 0.4) {
         try {
             this.metrics.totalSearches++;
             const searchStart = Date.now();
 
             if (this.embeddings.length === 0) {
-                console.error("❌ Vector store vazio! Usando fallback...");
+                console.error("[ERROR] Vector store vazio, acionando fallback");
                 this.metrics.gptFallbacks++;
-                return null; // Retorna null para fallback
+                return null;
             }
 
-            // Gerar embedding da query
             const queryEmbedding = await this.generateEmbedding(query);
 
-            // Calcular similaridade com todos os embeddings
             const similarities = this.embeddings.map(item => ({
                 ...item,
                 similarity: this.cosineSimilarity(queryEmbedding, item.embedding)
             }));
 
-            // Filtrar por similaridade mínima e ordenar
             const results = similarities
                 .filter(item => item.similarity >= minSimilarity)
                 .sort((a, b) => b.similarity - a.similarity)
@@ -213,18 +186,16 @@ class VectorStore {
 
             const searchTime = Date.now() - searchStart;
 
-            // Atualizar métricas
             this.metrics.vectorSearches++;
             this.metrics.vectorSearchTimes.push(searchTime);
 
-            // Estimar economia (vs GPT que levaria ~1000ms e $0.00225)
+            // Referencia de baseline: ~1000ms e $0.00225 por chamada direta ao GPT
             const timeSaved = Math.max(0, 1000 - searchTime);
-            const costSaved = 0.00225 - 0.00002; // Diferença entre GPT e embedding
+            const costSaved = 0.00225 - 0.00002;
 
             this.metrics.totalTimeSaved += timeSaved;
             this.metrics.totalCostSaved += costSaved;
 
-            // Calcular média móvel dos últimos 100 searches
             if (this.metrics.vectorSearchTimes.length > 100) {
                 this.metrics.vectorSearchTimes.shift();
             }
@@ -233,15 +204,12 @@ class VectorStore {
                 this.metrics.vectorSearchTimes.length;
 
             if (this.shouldLog('DEBUG')) {
-                console.log(`🔍 Vector Search: ${searchTime}ms (vs ~1000ms GPT)`);
-                console.log(`💰 Economia: $${costSaved.toFixed(6)} | Total economizado: $${this.metrics.totalCostSaved.toFixed(4)}`);
-                console.log(`⚡ ${results.length} resultados:`);
+                console.log(`[DEBUG] Vector Search: ${searchTime}ms | Economia acumulada: $${this.metrics.totalCostSaved.toFixed(4)} | ${results.length} resultados`);
                 results.forEach((r, i) => {
                     console.log(`  ${i + 1}. [${(r.similarity * 100).toFixed(1)}%] ${r.pergunta.substring(0, 60)}...`);
                 });
             }
 
-            // Remover embedding do resultado para economizar memória
             return results.map(({ id, pergunta, resposta, similarity }) => ({
                 pergunta,
                 resposta,
@@ -249,61 +217,50 @@ class VectorStore {
             }));
 
         } catch (error) {
-            console.error("❌ Erro ao buscar no vector store:", error.message);
+            console.error("[ERROR] Erro ao buscar no vector store:", error.message);
             this.metrics.gptFallbacks++;
-            return null; // Retorna null para fallback
+            return null;
         }
     }
 
-    // 📊 Estatísticas do vector store
     getStats() {
         const successRate = this.metrics.totalSearches > 0
             ? ((this.metrics.vectorSearches / this.metrics.totalSearches) * 100).toFixed(1)
             : '0';
 
         return {
-            // Configuração
             totalEmbeddings: this.embeddings.length,
             model: this.model,
             embeddingsFile: this.embeddingsFile,
             vectorDimension: this.embeddings.length > 0 ? this.embeddings[0].embedding.length : 0,
-
-            // Métricas de uso
             totalSearches: this.metrics.totalSearches,
             vectorSearches: this.metrics.vectorSearches,
             gptFallbacks: this.metrics.gptFallbacks,
             successRate: `${successRate}%`,
-
-            // Performance
             avgSearchTime: `${this.metrics.avgSearchTime.toFixed(0)}ms`,
             totalTimeSaved: `${(this.metrics.totalTimeSaved / 1000).toFixed(1)}s`,
-
-            // Economia
             totalCostSaved: `$${this.metrics.totalCostSaved.toFixed(4)}`,
-            estimatedMonthlySavings: `$${(this.metrics.totalCostSaved / this.metrics.totalSearches * 30000 || 0).toFixed(2)}/mês` // Assumindo 30k buscas/mês
+            estimatedMonthlySavings: `$${(this.metrics.totalCostSaved / this.metrics.totalSearches * 30000 || 0).toFixed(2)}/mes`
         };
     }
 
-    // 📈 Log de métricas (para endpoint /metrics)
     getMetrics() {
         return {
             ...this.getStats(),
-            lastSearchTimes: this.metrics.vectorSearchTimes.slice(-10) // Últimos 10 tempos
+            lastSearchTimes: this.metrics.vectorSearchTimes.slice(-10)
         };
     }
 
-    // 🧹 Limpar embeddings (útil para rebuild)
     clear() {
         this.embeddings = [];
         if (this.shouldLog('DEBUG')) {
-            console.log("🧹 Vector Store limpo");
+            console.log("[DEBUG] Vector Store limpo");
         }
     }
 
-    // 🔄 Rebuild forçado (se FAQ mudar)
     async rebuild(faqData) {
         if (this.shouldLog('INFO')) {
-            console.log("🔄 Iniciando rebuild do vector store...");
+            console.log("[INFO] Iniciando rebuild do vector store...");
         }
         this.clear();
         return await this.buildFromFAQ(faqData, true);

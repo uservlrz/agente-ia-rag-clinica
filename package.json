@@ -1,7 +1,7 @@
 {
-  "name": "whatsapp-bot-nutricao",
+  "name": "agente-ia-rag-clinica",
   "version": "1.0.0",
-  "description": "Bot WhatsApp para Instituto Paulo Godoi",
+  "description": "Agente conversacional com busca vetorial (RAG) e fallback GPT via WhatsApp",
   "main": "bot.js",
   "scripts": {
     "start": "node bot.js",
